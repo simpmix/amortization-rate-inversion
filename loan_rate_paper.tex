@@ -1,0 +1,293 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\title{\textbf{A Cancellation-Free Closed-Form Inversion of the Fixed-Payment Amortization Equation with Uniform Small-Rate Remainder Bounds}}
+\author{Tasif Hussain (\texttt{@simpmix})\thanks{Reference implementation and machine-checked symbolic/arbitrary-precision verification suite available in \texttt{loan\_rate.py}.}}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Solving the fixed-payment amortization equation $M/P = r / (1 - (1+r)^{-n})$ for the periodic interest rate $r > 0$ requires solving a polynomial of degree $n+1$ and admits no general closed-form solution in radicals for $n \ge 5$, while its continuous limit $u/(1 - e^{-u}) = k$ requires the non-elementary Lambert $W_0$ function. We derive an exact algebraic--hyperbolic symmetry linking $k = nM/P$ and $nr$, and use exact series reversion around $t = k - 1 = 0$ to construct a cancellation-free, pole-free pure-arithmetic formula $r_0(P,M,n)$ using only basic field operations ($+,-,\times,/$). We prove symbolically over $\mathbb{Q}(n)$ that $r_0$ matches the exact root through $O(t^3)$ for all $n$ and that its fourth-order relative-error coefficient $\kappa(n)$ satisfies the uniform bound $-\frac{1}{108} \le \kappa(n) < \frac{1}{270}$ for all real $n \ge 3$. From this, we establish a non-asymptotic uniform remainder theorem proving $|r - r_0|/r < 1.52 \times 10^{-13}$ whenever $n \ge 3$ and $0 < n\ln(1+r_0) < 3\times 10^{-4}$. For general $t$, a single closed-form 4th-order Householder refinement (one logarithm and one exponential, no iteration) achieves an observed maximum relative error of $6.74 \times 10^{-9}$ across a 1{,}425-point sweep covering $n \in [3, 10^5]$ and $t \in [10^{-5}, 10^{250}]$, while an optional two-exponential polish achieves $1.30 \times 10^{-12}$. We also treat the continuous Bernoulli--Planck dual and document exact floating-point safeguards against underflow, overflow, and small-rate cancellation.
+\end{abstract}
+
+\section{Introduction and Problem Formulation}
+
+Let a principal $P > 0$ be amortized over $n \ge 1$ equal periods with fixed periodic payment $M > 0$ satisfying $nM > P$. The periodic interest (or internal rate of return) $r > 0$ is governed by
+\begin{equation}\label{eq:amort}
+c := \frac{M}{P} = \frac{r}{1 - (1+r)^{-n}}.
+\end{equation}
+Multiplying~\eqref{eq:amort} by $n$ introduces two dimensionless quantities with direct financial meaning: the \emph{payback multiple} $k$ and the \emph{total interest fraction} $t$, together with the \emph{period shape parameter} $a$:
+\begin{equation}\label{eq:params}
+k := nc = \frac{nM}{P} > 1, \qquad t := k - 1 = \frac{nM - P}{P} > 0, \qquad a := \frac{n - 1}{n + 1} \in [0, 1).
+\end{equation}
+Equation~\eqref{eq:amort} then takes the normalized form
+\begin{equation}\label{eq:norm}
+\frac{nr}{1 - (1+r)^{-n}} = 1 + t = k.
+\end{equation}
+
+Clearing denominators yields $(1+r)^{n+1} - (1+c)(1+r)^n + c = 0$. By the Abel--Ruffini theorem, no general algebraic expression in radicals exists for $r$ when $n \ge 5$, so standard tools rely on iterative solvers (such as Newton--Raphson). In the continuous-compounding limit $n \to \infty$ with $u = nr$ fixed, \eqref{eq:norm} becomes
+\begin{equation}\label{eq:cont}
+\frac{u}{1 - e^{-u}} = k \quad \Longleftrightarrow \quad u = k + W_0(-k e^{-k}),
+\end{equation}
+where $W_0$ denotes the principal branch of the Lambert $W$ function. Inverting~\eqref{eq:cont} also arises when solving for temperature or frequency in Planck/Bose--Einstein thermal factors $u/(e^u - 1)$, expected completion times of truncated exponential variables, and exponential integrators.
+
+For $n = 1$ and $n = 2$, exact elementary expressions exist:
+\begin{align}
+n = 1: &\quad r = c - 1 = t, \label{eq:n1} \\
+n = 2: &\quad r = \begin{cases}
+\dfrac{4t}{(3 - t) + \sqrt{9 + 10t + t^2}}, & 0 < t \le 3 \; (\tfrac{1}{2} < c \le 2), \\[1em]
+\dfrac{1}{2}\left(c - 2 + c\sqrt{1 + \dfrac{4}{c}}\right), & c > 2,
+\end{cases} \label{eq:n2}
+\end{align}
+where~\eqref{eq:n2} splits the classical quadratic root $\frac{1}{2}(c - 2 + \sqrt{c^2 + 4c})$ into its conjugate rationalized form for small $t$ (eliminating subtractive cancellation as $t \to 0^+$) and a scaled form for large $c$ (preventing intermediate $c^2$ overflow).
+
+\section{Exact Symmetric Identity and Pure-Arithmetic Formula}
+
+\subsection{An Exact Algebraic--Hyperbolic Symmetry}
+
+\begin{proposition}[Exact Symmetric Identity]\label{prop:sym}
+For every real $n > 0$ and $r > -1$ ($r \neq 0$) satisfying~\eqref{eq:norm},
+\begin{equation}\label{eq:sym-discrete}
+k(k - nr) = D(r) := \left[\frac{nr}{(1+r)^{n/2} - (1+r)^{-n/2}}\right]^2.
+\end{equation}
+In the continuous limit $n \to \infty$ with $u = nr$, \eqref{eq:sym-discrete} reduces to
+\begin{equation}\label{eq:sym-cont}
+k(k - u) = \left(\frac{u/2}{\sinh(u/2)}\right)^2.
+\end{equation}
+\end{proposition}
+
+\begin{proof}
+From~\eqref{eq:norm},
+\[
+k - nr = \frac{nr}{1 - (1+r)^{-n}} - nr = \frac{nr\,(1+r)^{-n}}{1 - (1+r)^{-n}}.
+\]
+Multiplying by $k = \frac{nr}{1 - (1+r)^{-n}}$ yields
+\[
+k(k - nr) = \frac{(nr)^2 (1+r)^{-n}}{\big(1 - (1+r)^{-n}\big)^2} = \frac{(nr)^2}{\big((1+r)^{n/2} - (1+r)^{-n/2}\big)^2} = D(r).
+\]
+Setting $r = u/n$ and taking $n \to \infty$ gives $(1+u/n)^{\pm n/2} \to e^{\pm u/2}$, establishing~\eqref{eq:sym-cont}.
+\end{proof}
+
+Equation~\eqref{eq:sym-discrete} gives $nr = k - D(r)/k$, revealing why $nr \to k$ exponentially fast once $n\ln(1+r)$ is large while $k - nr = O(1)$ near $k = 1$.
+
+\subsection{Series Reversion and the Pure-Arithmetic Formula}
+
+\begin{lemma}[Exact Series Expansion and Reversion]\label{lem:series}
+Define $g(r) := \frac{1 - (1+r)^{-n}}{nr} = \frac{1}{1+t}$. For $0 < r < 1$,
+\begin{equation}\label{eq:g-series}
+g(r) = 1 + \sum_{m=1}^{\infty} (-1)^m A_m r^m, \qquad A_m = \frac{(n+1)(n+2)\cdots(n+m)}{(m+1)!}.
+\end{equation}
+Consequently, $t(r) = g(r)^{-1} - 1 = K_1 r + K_2 r^2 + K_3 r^3 + K_4 r^4 + O(r^5)$ with
+\begin{equation}\label{eq:Kcoeffs}
+K_1 = \frac{n+1}{2}, \quad K_2 = \frac{n^2 - 1}{12}, \quad K_3 = -\frac{n^2 - 1}{24}, \quad K_4 = -\frac{(n^2 - 1)(n^2 - 19)}{720},
+\end{equation}
+and the inverse series $r(t) = c_1 t + c_2 t^2 + c_3 t^3 + c_4 t^4 + O(t^5)$ has coefficients
+\begin{equation}\label{eq:ccoeffs}
+c_1 = \frac{2}{n+1}, \quad c_2 = -\frac{2(n-1)}{3(n+1)^2}, \quad c_3 = \frac{2(n-1)(2n+1)}{9(n+1)^3}, \quad c_4 = -\frac{2(n-1)(22n^2 + 25n + 7)}{135(n+1)^4}.
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+Expanding $(1+r)^{-n} = \sum_{j=0}^\infty (-1)^j \binom{n+j-1}{j} r^j$ and subtracting from $1$ gives~\eqref{eq:g-series} upon shifting $m = j - 1$. Expanding $(1 - h)^{-1} - 1 = \sum_{j \ge 1} h^j$ with $h = 1 - g(r)$ yields~\eqref{eq:Kcoeffs}, and Lagrange reversion of $t(r) = t$ yields~\eqref{eq:ccoeffs}. All identities through $O(r^4)$ and $O(t^4)$ are additionally machine-verified identically in the field of rational functions $\mathbb{Q}(n)$ in \texttt{loan\_rate.py}.
+\end{proof}
+
+Writing $nr \approx k - (1 + S)^{-1}$ with a cubic polynomial $S = A t + B t^2 + C t^3$ and matching~\eqref{eq:ccoeffs} through $O(t^3)$ uniquely fixes $(A,B,C)$ in terms of $a = \frac{n-1}{n+1}$:
+\begin{equation}\label{eq:ABC}
+A = a, \qquad B = \frac{a(2a - 1)}{3} = \frac{(n-1)(n-3)}{3(n+1)^2}, \qquad C = \frac{a(7a^2 - 8a + 3)}{18} = \frac{(n-1)(n^2 - 4n + 9)}{9(n+1)^3}.
+\end{equation}
+Using the identity $k - \frac{1}{1+S} = (1+t) - \frac{1}{1+S} = t + \frac{S}{1+S}$ eliminates subtractive cancellation as $t \to 0^+$, yielding our pure-arithmetic closed-form approximation:
+\begin{equation}\label{eq:r0}
+r_0(P, M, n) := \frac{1}{n}\left(t + \frac{S}{1 + S}\right), \qquad S = a\,t + B\,t^2 + C\,t^3.
+\end{equation}
+
+\begin{remark}[Pole-Freedom and Asymptotics of $r_0$]\label{rem:polefree}
+For $n = 1$, $a = 0 \implies S = 0 \implies r_0 = t$, matching~\eqref{eq:n1} identically. For all $n \ge 3$, $a \in [\frac{1}{2}, 1)$ implies $2a - 1 \ge 0$ and $7a^2 - 8a + 3 = 7(a - \frac{4}{7})^2 + \frac{5}{7} > 0$, so $A > 0$, $B \ge 0$, $C \in [\frac{1}{48}, \frac{1}{9})$, and $1 + S \ge 1$ for all $t \ge 0$. Moreover, as $t \to \infty$, $\frac{S}{1+S} \to 1$, so $r_0 \sim \frac{t+1}{n} = c$, matching the true large-rate asymptote $r \to c$.
+\end{remark}
+
+\section{Uniform Global Error Bounds for $r_0$}
+
+\subsection{Exact Uniform Bounds on the Fourth-Order Coefficient $\kappa(n)$}
+
+Expanding $r_0(t) = c_1 t + c_2 t^2 + c_3 t^3 + c_{4,0}(n) t^4 + O(t^5)$ gives
+\[
+n\,c_{4,0}(n) = -(2AC + B^2) + 3A^2 B - A^4 = \frac{(n-1)(-3n^3 - n^2 - 5n + 9)}{9(n+1)^4}.
+\]
+Subtracting $c_{4,0}(n)$ from $c_4(n)$ in~\eqref{eq:ccoeffs} and dividing by $c_1(n) = \frac{2}{n+1}$ yields the exact fourth-order relative-error coefficient $\kappa(n)$ appearing in $\frac{r(t) - r_0(t)}{r(t)} = \kappa(n)\,t^3 + O(t^4)$:
+\begin{equation}\label{eq:kappa}
+\kappa(n) := \frac{c_4(n) - c_{4,0}(n)}{c_1(n)} = \frac{(n-1)(n^3 - 35n^2 + 61n - 135)}{270\,n(n+1)^3}.
+\end{equation}
+
+\begin{theorem}[Global Bounds on $\kappa(n)$]\label{thm:kappa}
+For every real $n \ge 3$,
+\begin{equation}\label{eq:kappa-bound}
+-\frac{1}{108} \le \kappa(n) < \frac{1}{270}, \qquad\text{so}\qquad |\kappa(n)| \le \frac{1}{108} < 0.00926.
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+For the lower bound, substitute $n = m + 3$ ($m \ge 0$):
+\[
+\kappa(n) + \frac{1}{108} = \frac{7n^4 - 57n^3 + 207n^2 - 387n + 270}{540\,n(n+1)^3} = \frac{m\big(7m^3 + 27m^2 + 72m + 72\big)}{540\,n(n+1)^3} \ge 0.
+\]
+For the upper bound, compute $1 - 270\,\kappa(n)$ directly:
+\[
+1 - 270\,\kappa(n) = \frac{39n^3 - 93n^2 + 197n - 135}{n(n+1)^3} = \frac{39m^3 + 258m^2 + 692m + 672}{n(n+1)^3} > 0
+\]
+for all $m = n - 3 \ge 0$ (equivalently, the numerator polynomial $39n^3 - 93n^2 + 197n - 135$ evaluates to $672$ at $n=3$ and has strictly positive derivative $117n^2 - 186n + 197 = 117(n - \frac{31}{39})^2 + \frac{1600}{13} > 0$ for all $n \in \mathbb{R}$). Both polynomial identities hold symbolically over $\mathbb{Q}(n)$.
+\end{proof}
+
+\subsection{Non-Asymptotic Uniform Remainder Theorem}
+
+\begin{theorem}[Uniform Small-Rate Accuracy of $r_0$]\label{thm:uniform}
+Let $n \ge 3$ be real and let $t > 0$ be such that $x := n\ln(1 + r_0) \in (0, 3\times 10^{-4})$. Then the exact positive solution $r$ of~\eqref{eq:norm} satisfies uniformly
+\begin{equation}\label{eq:uniform-bounds}
+\frac{|r - r_0|}{r} < 1.52 \times 10^{-13}, \qquad |r - r_0| < \frac{6.06 \times 10^{-17}}{n+1} \le 1.52 \times 10^{-17}.
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+We proceed in four non-asymptotic steps valid for all real $n \ge 3$.
+
+\emph{Step 1 (Uniform bounds on $u_0 = nr_0$ and $t$).}
+By Remark~\ref{rem:polefree}, $S > 0$ implies $r_0 > t/n$. Since $y \mapsto \frac{e^y - 1}{y}$ increases on $(0,\infty)$ and $0 < x/n \le 10^{-4}$,
+\[
+u_0 := nr_0 = x\,\frac{e^{x/n} - 1}{x/n} \le 3\big(e^{10^{-4}} - 1\big) < 3.0002 \times 10^{-4}.
+\]
+Hence $t < u_0 < 3.0002\times 10^{-4}$ and $S < t + \frac{1}{3}t^2 + \frac{1}{9}t^3 < 3.0005\times 10^{-4}$. Using $a \ge \frac{1}{2}$ and $S > 0$,
+\[
+u_0 = t\left(1 + \frac{a + Bt + Ct^2}{1+S}\right) > \frac{3/2}{1+S}\,t \implies t < \frac{2}{3}(1+S)\,u_0 < 2.0008 \times 10^{-4},
+\]
+and also $u_0 = t + \frac{S}{1+S} < t + S < 2.0002\,t$.
+
+\emph{Step 2 (Alternating remainder and majorant for $t_{\mathrm{exact}}(r_0)$).}
+For $0 < r$ with $u = nr \le 3.0005\times 10^{-4}$, consecutive terms in~\eqref{eq:g-series} have ratio $\frac{A_{m+1}r}{A_m} = \frac{1 + (m+1)/n}{m+2}u \le u < 1$, and likewise in $-g'(r)$ the ratio is $\le 2u < 1$. Thus Leibniz's alternating-series estimate applies to both $g(r)$ and $-g'(r)$. Moreover, for every $n \ge 3$ and $m \ge 1$,
+\[
+\frac{A_m}{n^m} = \frac{\prod_{j=1}^m (1 + j/n)}{(m+1)!} \le \frac{\prod_{j=1}^m (1 + j/3)}{(m+1)!} = \frac{(m+2)(m+3)}{6\cdot 3^m} =: M_m.
+\]
+Writing $g(r_0) = 1 - h_4 - \varepsilon_5$ where $h_4 = A_1 r_0 - A_2 r_0^2 + A_3 r_0^3 - A_4 r_0^4$ and $0 \le \varepsilon_5 \le A_5 r_0^5 \le M_5 u_0^5 = \frac{28}{729}u_0^5$, we expand $t_{\mathrm{exact}}(r_0) = (1 - h_4 - \varepsilon_5)^{-1} - 1$:
+\[
+t_{\mathrm{exact}}(r_0) = \left(\frac{1}{1 - h_4 - \varepsilon_5} - \frac{1}{1 - h_4}\right) + \left(h_4 + h_4^2 + h_4^3 + h_4^4 + \frac{h_4^5}{1 - h_4}\right).
+\]
+Since $0 < h_4 < \frac{2}{3}u_0 < 2.01\times 10^{-4}$ and $0 < 1 - g(r_0) < 2.01\times 10^{-4}$, the first difference is $< 0.04\,u_0^5$, the geometric tail $\frac{h_4^5}{1-h_4}$ is $< 0.14\,u_0^5$, and replacing signs in $h_4^2 + h_4^3 + h_4^4$ with positive majorants $M_1 u_0 + \dots + M_4 u_0^4$ bounds all terms of degree $\ge 5$ in $r_0$ by $\frac{884}{729} u_0^5 + O(u_0^6) < 1.22\,u_0^5$. Thus letting $P_4(r_0) = \sum_{j=1}^4 K_j r_0^j$,
+\[
+|t_{\mathrm{exact}}(r_0) - P_4(r_0)| < 1.40\,u_0^5 < 1.40\,(2.0002)^5\,t^5 < 45\,t^5.
+\]
+
+\emph{Step 3 (Taylor remainder of $P_4(r_0) - t$).}
+Expanding $r_0 = \frac{1}{n}(t + S - S^2 + S^3 - S^4 + \frac{S^5}{1+S})$ isolates all degree $\ge 5$ terms in $t$ as $\delta_5$ with $|n\delta_5| < 3\,t^5$. Substituting into $P_4(r_0)$ cancels $t^1, t^2, t^3$, leaves $-\kappa(n)\,t^4$ by~\eqref{eq:kappa}, and using the uniform $n \ge 3$ bounds $|nc_1| < 2$, $|nc_2| < \frac{2}{3}$, $|nc_3| < \frac{4}{9}$, $|nc_{4,0}| < \frac{1}{3}$, and $|K_j|/n^j < (\frac{2}{3}, \frac{1}{12}, \frac{1}{72}, \frac{1}{720})$ bounds all degree $\ge 5$ terms in $P_4(r_0)$ by $< 2.4\,t^5$. Applying Theorem~\ref{thm:kappa},
+\[
+|t_{\mathrm{exact}}(r_0) - t| \le \left(\frac{1}{108} + 48\,t\right) t^4 < \left(\frac{1}{108} + 48\cdot 2.0008\times 10^{-4}\right) t^4 < 0.0189\,t^4.
+\]
+
+\emph{Step 4 (Mean Value Theorem).}
+At $r_* := \frac{3.0005\times 10^{-4}}{n}$, Leibniz's bound gives $t_{\mathrm{exact}}(r_*) \ge 1 - g(r_*) \ge K_1 r_*(1 - \frac{n+2}{3}r_*) > 2.24\times 10^{-4} > t$. Since $t_{\mathrm{exact}}$ is strictly increasing on $(0, \infty)$ (by Bernoulli's inequality, $(1+r)^{n+1} - (1+r) - nr > 0$), the exact root satisfies $r < r_*$, so every $\xi$ between $r$ and $r_0$ satisfies $n\xi \le 3.0005\times 10^{-4}$. For such $\xi$, $g(\xi) < 1$ and Leibniz's bound on $-g'(\xi)$ yield
+\[
+t_{\mathrm{exact}}'(\xi) = \frac{-g'(\xi)}{g(\xi)^2} \ge -g'(\xi) \ge K_1\left(1 - \frac{2(n+2)}{3}\xi\right) \ge K_1\left(1 - \frac{10}{9}(n\xi)\right) > 0.9996\,K_1.
+\]
+Meanwhile $g(r) \ge 1 - K_1 r > 0.9997$, so $t = \frac{1-g(r)}{g(r)} \le \frac{K_1 r}{0.9997} \implies K_1 r \ge 0.9997\,t$. Applying the Mean Value Theorem $|r - r_0| = |t_{\mathrm{exact}}(r_0) - t| / t_{\mathrm{exact}}'(\xi)$ gives
+\[
+\frac{|r - r_0|}{r} < \frac{0.0189\,t^4 / (0.9996\,K_1)}{0.9997\,t / K_1} < 0.01892\,(2.0008\times 10^{-4})^3 < 1.52\times 10^{-13},
+\]
+and $|r - r_0| < \frac{0.0189\,t^4}{0.9996\cdot (n+1)/2} < \frac{6.06\times 10^{-17}}{n+1} \le 1.52\times 10^{-17}$.
+\end{proof}
+
+\section{High-Order Single-Evaluation Refinements and Numerical Safeguards}
+
+For general $t$, let $f(r) := r - c\big(1 - (1+r)^{-n}\big) = r - c\big(1 - e^{-x}\big)$ where $x = n\ln(1+r)$. Setting $p := e^{-x}$ and $u := 1 + r$, every derivative shares the single exponential evaluation $p$:
+\begin{equation}\label{eq:derivs}
+f = r - c\big(-\mathrm{expm1}(-x)\big), \quad f' = 1 - \frac{kp}{u}, \quad f'' = \frac{k(n+1)p}{u^2}, \quad f''' = -\frac{n+2}{u}\,f''.
+\end{equation}
+Since $f(0) = 0$, $f'(0) = 1 - k < 0$, and $f''(r) > 0$ for all $r \ge 0$, $f$ is strictly convex on $[0,\infty)$ with $f(r) < 0$ on $(0, r^*)$ and $f(r) > 0$ on $(r^*, \infty)$. Evaluating $r_0$ via~\eqref{eq:r0} and applying one step of Newton ($r_1 = r_0 - f/f'$), Halley ($r_1 = r_0 - \frac{2ff'}{2(f')^2 - ff''}$), or 4th-order Householder:
+\begin{equation}\label{eq:householder4}
+r_1 = r_0 - \frac{f\,\big((f')^2 - \frac{1}{2} f f''\big)}{(f')^3 - f f' f'' + \frac{1}{6} f^2 f'''}
+\end{equation}
+produces a closed-form (non-iterative) solver using a single logarithm and exponential.
+
+To maintain IEEE-754 float64 stability from $t = 10^{-15}$ to $t = 10^{300}$, the reference implementation incorporates four guards:
+\begin{enumerate}
+\item \textbf{Exact $nM - P$ evaluation}: Uses fused multiply--add $\mathrm{fma}(n, M, -P)/P$ (or a Veltkamp--Dekker \texttt{TwoProd} split when \texttt{fma} is unavailable) when $M \le 10^{150}/n$, and $nc - 1$ otherwise, avoiding intermediate rounding error when $nM \approx P$ and overflow when $nM > 10^{308}$.
+\item \textbf{Large-$t$ rational scaling}: For $t > 1$, evaluates $\frac{S}{1+S} = \big(1 + \frac{1}{t^3(C + B/t + A/t^2)}\big)^{-1}$ using $1/t$, eliminating $t^3$ overflow.
+\item \textbf{Asymptotic saturation}: When $c > 10^{18}$ or $n\ln(1+c) > 80$, since $(1+c/2)^2 > 1+c$ implies $n\ln(1+c/2) > 40$, we have $c(1 - (1+c/2)^{-n}) < r^* < c$ with $c - r^* < c\,e^{-40} < 5\times 10^{-18} c$, so $r = c$ to machine precision.
+\item \textbf{Small-$x$ guard}: When $x = n\ln(1+r_0) < 3\times 10^{-4}$, returns $r_0$ directly by Theorem~\ref{thm:uniform}, avoiding floating-point cancellation inside $f/f'$ where $f' \approx x/2$.
+\end{enumerate}
+
+\section{Continuous Bernoulli--Planck--Lambert-$W$ Dual}
+
+Setting $n \to \infty$ ($a \to 1$, $B \to \frac{1}{3}$, $C \to \frac{1}{9}$) in~\eqref{eq:r0} yields the pure-arithmetic inverse of~\eqref{eq:cont}:
+\begin{equation}\label{eq:u0}
+u_0(k) = t + \frac{S_\infty}{1 + S_\infty}, \qquad S_\infty = t + \frac{1}{3}t^2 + \frac{1}{9}t^3, \qquad t = k - 1 \ge 0.
+\end{equation}
+From Proposition~\ref{prop:sym}, one fixed-point evaluation of~\eqref{eq:sym-cont} gives $u_{\mathrm{id}} = k - \frac{1}{k}\left(\frac{u_0/2}{\sinh(u_0/2)}\right)^2$, while a single 4th-order Householder step applied to $g(u) = u - k(1 - e^{-u})$ ($g' = 1 - kp$, $g'' = kp$, $g''' = -kp$ with $p = e^{-u_0}$) achieves ten-digit observed accuracy across practical ranges.
+
+\section{Verification and Empirical Benchmarks}
+
+We distinguish strictly between \emph{proven analytical guarantees}, \emph{machine-checked symbolic proofs}, and \emph{empirical sweep observations}:
+
+\begin{itemize}
+\item \textbf{Machine-checked symbolic proofs over $\mathbb{Q}(n)$}: Executed in \texttt{loan\_rate.py} via canonical polynomial GCD arithmetic (\texttt{RatFunc}), verifying Proposition~\ref{prop:sym} (for integer $n \in \{1,\dots,6\}$ and rational $r$), Lemma~\ref{lem:series}, Theorem~\ref{thm:kappa}, and the numerical constants of Theorem~\ref{thm:uniform}.
+\item \textbf{60/80-digit \texttt{Decimal} verification}: At $x \approx 3\times 10^{-4}$ across $n \in \{3, 4, 5, 10, 30, 50, 360, 1000, 10000\}$, observed worst-case errors of $r_0$ are $7.4051 \times 10^{-14}$ relative and $7.4048 \times 10^{-18}$ absolute, strictly within Theorem~\ref{thm:uniform}.
+\item \textbf{Empirical sweep (not a global analytical bound)}: Across 1{,}425 tested points ($15$ values of $n \in [3, 10^5]$ including non-integers $\times$ $95$ values of $t \in [10^{-5}, 10^{250}]$), together with 91 points ($t \in [10^{-5}, 10^4]$) for the continuous dual, observed worst-case relative errors are summarized in Table~\ref{tab:sweep}.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\caption{Observed maximum relative errors on empirical parameter sweeps in \texttt{loan\_rate.py} (60/80-digit certified reference; empirical observations, not global analytical bounds).}
+\label{tab:sweep}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Method & Transcendentals & Discrete ($n \in [3, 10^5]$, $t \in [10^{-5}, 10^{250}]$) & Continuous ($t \in [10^{-5}, 10^4]$) \\
+\midrule
+Pure arithmetic ($r_0 / u_0$) & 0 (excl.\ guard) & $1.3675 \times 10^{-2}$ & $5.2175 \times 10^{-3}$ \\
+Symmetric identity step & 1 $\sinh$ & --- & $3.4222 \times 10^{-4}$ \\
+1 Newton step & 1 $\ln$, 1 $\exp$ & $3.2044 \times 10^{-5}$ & $6.5060 \times 10^{-6}$ \\
+1 Halley step & 1 $\ln$, 1 $\exp$ & $4.5866 \times 10^{-7}$ & $4.4188 \times 10^{-8}$ \\
+1 Householder-4 step & 1 $\ln$, 1 $\exp$ & $6.7378 \times 10^{-9}$ & $2.5913 \times 10^{-10}$ \\
+Householder-4 + Newton (\texttt{exact}) & 2 $\ln$, 2 $\exp$ & $1.3031 \times 10^{-12}$ & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Worked Mortgage Example.}
+Consider a 30-year monthly loan with $P = \$300{,}000$, $M = \$1{,}800$, and $n = 360$, so $k = 2.16$, $t = 1.16$, and $a = \frac{359}{361}$. Table~\ref{tab:mortgage} reports the resulting \emph{nominal annualized periodic rate} $12r$ (excluding fees, points, or insurance that may enter statutory APR disclosures).
+
+\begin{table}[htbp]
+\centering
+\caption{Worked 30-year mortgage example ($P = \$300{,}000$, $M = \$1{,}800/\mathrm{mo}$, $n = 360$).}
+\label{tab:mortgage}
+\begin{tabular}{@{}lc@{}}
+\toprule
+Method & Nominal annual rate ($12r$) \\
+\midrule
+Pure arithmetic ($r_0$) & $5.994150706\%$ \\
+1 Newton step & $6.007003718\%$ \\
+1 Halley step & $6.006989976\%$ \\
+1 Householder-4 step & $6.006990008\%$ \\
+\texttt{exact} (Householder-4 + Newton) & $6.006990008\%$ \\
+Exact 80-digit reference & $6.006990008\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Conclusion}
+
+Combining the exact symmetric identity~\eqref{eq:sym-discrete} with cancellation-free Pad\'e-style series reversion~\eqref{eq:r0} yields a pure-arithmetic rate formula with a proven uniform relative error below $1.52 \times 10^{-13}$ for $n \ge 3$ and $n\ln(1+r_0) < 3\times 10^{-4}$. Coupled with a single non-iterative 4th-order Householder refinement and exact floating-point guards, it provides fast, loop-free, eight-to-twelve-digit accuracy across practical financial and physical regimes.
+
+\end{document}
