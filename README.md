@@ -12,6 +12,7 @@ $$\frac{u}{1 - e^{-u}} = k \quad \Longleftrightarrow \quad u = k + W_0(-k e^{-k}
 
 - [`loan_rate.py`](loan_rate.py) — Reference Python implementation (`loan_rate_arith`, `loan_rate`, `certified_bracket`, `continuous_bernoulli_inv`), machine-checked symbolic proofs over $\mathbb{Q}(n)$ via `RatFunc`, and 60/80-digit `Decimal` verification suite.
 - [`loan_rate_paper.tex`](loan_rate_paper.tex) — LaTeX manuscript containing full derivations, Theorem 1 ($-\frac{1}{108} \le \kappa(n) < \frac{1}{270}$ for all real $n \ge 3$), Theorem 2 (uniform small-rate remainder bound $|r - r_0|/r < 1.52 \times 10^{-13}$ for $0 < n\ln(1+r_0) < 3 \times 10^{-4}$), floating-point guards, and benchmarks.
+- [`loan_rate_paper.pdf`](loan_rate_paper.pdf) — Compiled PDF version of the manuscript.
 
 ## Quick Start
 
